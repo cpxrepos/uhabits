@@ -46,6 +46,7 @@ class TargetChart : View {
     private var values = emptyList<Double>()
     private var labels = emptyList<String>()
     private var targets = emptyList<Double>()
+    private var expected = emptyList<Double>()
     private var maxLabelSize = 0f
     private var tinyTextSize = 0f
 
@@ -116,34 +117,73 @@ class TargetChart : View {
         paint!!.color = lowContrastTextColor
         barRect[rect.left + stop + padding, rect.top + baseSize * 0.05f, rect.right - padding] =
             rect.bottom - baseSize * 0.05f
+        val boxLeft = barRect.left
+        val boxRight = barRect.right
+        val boxTop = barRect.top
+        val boxBottom = barRect.bottom
         canvas.drawRoundRect(barRect, round, round, paint!!)
-        var percentage = if (targets[row] > 0) {
-            (values[row] / targets[row]).toFloat()
-        } else {
-            1.0f
-        }
-        percentage = min(1.0f, percentage)
 
-        // Draw completed box
-        var completedWidth = percentage * barRect.width()
-        if (completedWidth > 0 && completedWidth < 2 * round) {
-            completedWidth = 2 * round
+        val target = targets.getOrElse(row) { 0.0 }
+        val safeVal = max(0.0, values.getOrElse(row) { 0.0 })
+        val expectedValue = if (expected.size == values.size) {
+            expected.getOrElse(row) { safeVal }
+        } else {
+            safeVal
         }
-        val remainingWidth = barRect.width() - completedWidth
-        paint!!.color = primaryColor
-        barRect[barRect.left, barRect.top, barRect.left + completedWidth] = barRect.bottom
-        canvas.drawRoundRect(barRect, round, round, paint!!)
+        val safeExp = if (target > 0.0) min(max(0.0, expectedValue), target) else max(0.0, expectedValue)
+
+        val base = min(safeVal, safeExp)
+        val behind = max(0.0, safeExp - safeVal)
+        val ahead = max(0.0, safeVal - safeExp)
+        val remainder = if (target > 0.0) max(0.0, target - max(safeVal, safeExp)) else 0.0
+
+        fun segmentWidth(amount: Double): Float {
+            if (target <= 0.0 || amount <= 0.0) return 0f
+            return ((amount / target).toFloat() * (boxRight - boxLeft)).coerceAtMost(boxRight - boxLeft)
+        }
+
+        val baseWidth = segmentWidth(base)
+        val behindWidth = segmentWidth(behind)
+        val aheadWidth = segmentWidth(ahead)
+        val consumedWidth = (baseWidth + behindWidth + aheadWidth).coerceAtMost(boxRight - boxLeft)
+        val remainingWidth = max(0f, boxRight - boxLeft - consumedWidth)
+
+        var cursor = boxLeft
+        if (baseWidth > 0f) {
+            paint!!.color = primaryColor
+            barRect[cursor, boxTop, cursor + baseWidth] = boxBottom
+            canvas.drawRoundRect(barRect, round, round, paint!!)
+            cursor += baseWidth
+        }
+
+        val behindColor = Color.parseColor("#D32F2F")
+        if (behindWidth > 0f) {
+            paint!!.color = behindColor
+            barRect[cursor, boxTop, cursor + behindWidth] = boxBottom
+            canvas.drawRect(barRect, paint!!)
+            cursor += behindWidth
+        }
+
+        val aheadColor = Color.parseColor("#388E3C")
+        if (aheadWidth > 0f) {
+            paint!!.color = aheadColor
+            barRect[cursor, boxTop, cursor + aheadWidth] = boxBottom
+            canvas.drawRect(barRect, paint!!)
+            cursor += aheadWidth
+        }
 
         // Draw values
-        paint!!.color = Color.WHITE
         paint!!.textSize = tinyTextSize
         paint!!.textAlign = Paint.Align.CENTER
         yTextAdjust = (paint!!.descent() + paint!!.ascent()) / 2.0f
-        val remaining = targets[row] - values[row]
-        val completedText = values[row].toShortString()
-        val remainingText = remaining.toShortString()
-        if (completedWidth > paint!!.measureText(completedText) + 2 * padding) {
+
+        val completedText = safeVal.toShortString()
+        val expectedText = safeExp.toShortString()
+        val remainingText = remainder.toShortString()
+
+        if (baseWidth > paint!!.measureText(completedText) + 2 * padding) {
             paint!!.color = highContrastReverseTextColor
+            barRect[boxLeft, boxTop, boxLeft + baseWidth] = boxBottom
             canvas.drawText(
                 completedText,
                 barRect.centerX(),
@@ -151,10 +191,32 @@ class TargetChart : View {
                 paint!!
             )
         }
+
+        if (behindWidth > 0f && behindWidth > paint!!.measureText(expectedText) + 2 * padding) {
+            paint!!.color = Color.WHITE
+            val segmentLeft = boxLeft + baseWidth
+            barRect[segmentLeft, boxTop, segmentLeft + behindWidth] = boxBottom
+            canvas.drawText(
+                expectedText,
+                barRect.centerX(),
+                barRect.centerY() - yTextAdjust,
+                paint!!
+            )
+        } else if (aheadWidth > 0f && aheadWidth > paint!!.measureText(expectedText) + 2 * padding) {
+            paint!!.color = Color.WHITE
+            val segmentLeft = boxLeft + baseWidth + behindWidth
+            barRect[segmentLeft, boxTop, segmentLeft + aheadWidth] = boxBottom
+            canvas.drawText(
+                expectedText,
+                barRect.centerX(),
+                barRect.centerY() - yTextAdjust,
+                paint!!
+            )
+        }
+
         if (remainingWidth > paint!!.measureText(remainingText) + 2 * padding) {
             paint!!.color = mediumContrastTextColor
-            barRect[rect.left + stop + padding + completedWidth, barRect.top, rect.right - padding] =
-                barRect.bottom
+            barRect[boxRight - remainingWidth, boxTop, boxRight] = boxBottom
             canvas.drawText(
                 remainingText,
                 barRect.centerX(),
@@ -187,6 +249,11 @@ class TargetChart : View {
 
     fun setTargets(targets: List<Double>) {
         this.targets = targets
+        requestLayout()
+    }
+
+    fun setExpected(expected: List<Double>) {
+        this.expected = expected
         requestLayout()
     }
 }
