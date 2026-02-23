@@ -178,7 +178,8 @@ class TargetChart : View {
         yTextAdjust = (paint!!.descent() + paint!!.ascent()) / 2.0f
 
         val completedText = safeVal.toShortString()
-        val expectedText = safeExp.toShortString()
+        val behindText = behind.toShortString()
+        val aheadText = ahead.toShortString()
         val remainingText = remainder.toShortString()
 
         if (baseWidth > paint!!.measureText(completedText) + 2 * padding) {
@@ -192,22 +193,22 @@ class TargetChart : View {
             )
         }
 
-        if (behindWidth > 0f && behindWidth > paint!!.measureText(expectedText) + 2 * padding) {
+        if (behindWidth > 0f && behindWidth > paint!!.measureText(behindText) + 2 * padding) {
             paint!!.color = Color.WHITE
             val segmentLeft = boxLeft + baseWidth
             barRect[segmentLeft, boxTop, segmentLeft + behindWidth] = boxBottom
             canvas.drawText(
-                expectedText,
+                behindText,
                 barRect.centerX(),
                 barRect.centerY() - yTextAdjust,
                 paint!!
             )
-        } else if (aheadWidth > 0f && aheadWidth > paint!!.measureText(expectedText) + 2 * padding) {
+        } else if (aheadWidth > 0f && aheadWidth > paint!!.measureText(aheadText) + 2 * padding) {
             paint!!.color = Color.WHITE
             val segmentLeft = boxLeft + baseWidth + behindWidth
             barRect[segmentLeft, boxTop, segmentLeft + aheadWidth] = boxBottom
             canvas.drawText(
-                expectedText,
+                aheadText,
                 barRect.centerX(),
                 barRect.centerY() - yTextAdjust,
                 paint!!
