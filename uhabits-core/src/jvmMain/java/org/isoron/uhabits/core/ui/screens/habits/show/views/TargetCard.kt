@@ -27,12 +27,14 @@ import org.isoron.uhabits.core.ui.views.Theme
 import org.isoron.uhabits.core.utils.DateUtils
 import java.util.ArrayList
 import java.util.Calendar
+import kotlin.math.min
 import kotlin.math.max
 
 data class TargetCardState(
     val color: PaletteColor,
     val values: List<Double> = listOf(),
     val targets: List<Double> = listOf(),
+    val expected: List<Double> = listOf(),
     val intervals: List<Int> = listOf(),
     val theme: Theme
 )
@@ -51,49 +53,49 @@ class TargetCardPresenter {
             val valueToday = entries.groupedSum(
                 truncateField = DateUtils.TruncateField.DAY,
                 isNumerical = habit.isNumerical
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val skippedDayToday = entries.countSkippedDays(
                 truncateField = DateUtils.TruncateField.DAY
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val valueThisWeek = entries.groupedSum(
                 truncateField = DateUtils.TruncateField.WEEK_NUMBER,
                 firstWeekday = firstWeekday,
                 isNumerical = habit.isNumerical
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val skippedDaysThisWeek = entries.countSkippedDays(
                 truncateField = DateUtils.TruncateField.WEEK_NUMBER,
                 firstWeekday = firstWeekday
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val valueThisMonth = entries.groupedSum(
                 truncateField = DateUtils.TruncateField.MONTH,
                 isNumerical = habit.isNumerical
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val skippedDaysThisMonth = entries.countSkippedDays(
                 truncateField = DateUtils.TruncateField.MONTH
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val valueThisQuarter = entries.groupedSum(
                 truncateField = DateUtils.TruncateField.QUARTER,
                 isNumerical = habit.isNumerical
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val skippedDaysThisQuarter = entries.countSkippedDays(
                 truncateField = DateUtils.TruncateField.QUARTER
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val valueThisYear = entries.groupedSum(
                 truncateField = DateUtils.TruncateField.YEAR,
                 isNumerical = habit.isNumerical
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val skippedDaysThisYear = entries.countSkippedDays(
                 truncateField = DateUtils.TruncateField.YEAR
-            ).firstOrNull()?.value ?: 0
+            ).firstOrNull()?.value?.toDouble() ?: 0.0
 
             val cal = DateUtils.getStartOfTodayCalendarWithOffset()
             val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -136,12 +138,36 @@ class TargetCardPresenter {
             targetThisQuarter = max(0.0, targetThisQuarter - dailyTarget * skippedDaysThisQuarter)
             targetThisYear = max(0.0, targetThisYear - dailyTarget * skippedDaysThisYear)
 
+            val elapsedWeek = ((cal.get(Calendar.DAY_OF_WEEK) - firstWeekday + 7) % 7) + 1
+            val elapsedMonth = cal.get(Calendar.DAY_OF_MONTH)
+            val quarterStart = DateUtils.getStartOfTodayCalendarWithOffset().apply {
+                set(Calendar.MONTH, (get(Calendar.MONTH) / 3) * 3)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }
+            val elapsedQuarter = (((cal.timeInMillis - quarterStart.timeInMillis) /
+                (24 * 60 * 60 * 1000L)).toInt()) + 1
+            val elapsedYear = cal.get(Calendar.DAY_OF_YEAR)
+
+            var expectedToday = dailyTarget - dailyTarget * skippedDayToday
+            var expectedThisWeek = dailyTarget * elapsedWeek - dailyTarget * skippedDaysThisWeek
+            var expectedThisMonth = dailyTarget * elapsedMonth - dailyTarget * skippedDaysThisMonth
+            var expectedThisQuarter = dailyTarget * elapsedQuarter - dailyTarget * skippedDaysThisQuarter
+            var expectedThisYear = dailyTarget * elapsedYear - dailyTarget * skippedDaysThisYear
+
+            expectedToday = min(targetToday, max(0.0, expectedToday))
+            expectedThisWeek = min(targetThisWeek, max(0.0, expectedThisWeek))
+            expectedThisMonth = min(targetThisMonth, max(0.0, expectedThisMonth))
+            expectedThisQuarter = min(targetThisQuarter, max(0.0, expectedThisQuarter))
+            expectedThisYear = min(targetThisYear, max(0.0, expectedThisYear))
+
+            val displayScale = 1e3
+
             val values = ArrayList<Double>()
-            if (habit.frequency.denominator <= 1) values.add(valueToday / 1e3)
-            if (habit.frequency.denominator <= 7) values.add(valueThisWeek / 1e3)
-            values.add(valueThisMonth / 1e3)
-            values.add(valueThisQuarter / 1e3)
-            values.add(valueThisYear / 1e3)
+            if (habit.frequency.denominator <= 1) values.add(valueToday / displayScale)
+            if (habit.frequency.denominator <= 7) values.add(valueThisWeek / displayScale)
+            values.add(valueThisMonth / displayScale)
+            values.add(valueThisQuarter / displayScale)
+            values.add(valueThisYear / displayScale)
 
             val targets = ArrayList<Double>()
             if (habit.frequency.denominator <= 1) targets.add(targetToday)
@@ -149,6 +175,13 @@ class TargetCardPresenter {
             targets.add(targetThisMonth)
             targets.add(targetThisQuarter)
             targets.add(targetThisYear)
+
+            val expected = ArrayList<Double>()
+            if (habit.frequency.denominator <= 1) expected.add(expectedToday)
+            if (habit.frequency.denominator <= 7) expected.add(expectedThisWeek)
+            expected.add(expectedThisMonth)
+            expected.add(expectedThisQuarter)
+            expected.add(expectedThisYear)
 
             val intervals = ArrayList<Int>()
             if (habit.frequency.denominator <= 1) intervals.add(1)
@@ -161,6 +194,7 @@ class TargetCardPresenter {
                 color = habit.color,
                 values = values,
                 targets = targets,
+                expected = expected,
                 intervals = intervals,
                 theme = theme
             )
